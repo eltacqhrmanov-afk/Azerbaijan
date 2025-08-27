@@ -1,0 +1,106 @@
+import os
+from fastapi import FastAPI, Request, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+import openai
+
+app = FastAPI()
+
+# Basit CORS (ilk etapta "*", production'da daralt)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# OPENAI_API_KEY environment variable olarak alınır (GITHUB'a koyma!)
+OPENAI_KEY = os.getenv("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")
+openai.api_key = OPENAI_KEY
+
+# "static" klasörünü kök olarak sun (index.html burada)
+app.mount("/", StaticFiles(directory="static", html=True), name="static")
+
+@app.post("/api/chat")
+async def chat(req: Request):
+    data = await req.json()
+    message = data.get("message", "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="message alanı boş olamaz")
+    if not OPENAI_KEY:
+        raise HTTPException(status_code=500, detail="OPENAI_API_KEY ayarlı değil")
+
+    try:
+        resp = openai.ChatCompletion.create(
+            model="gpt-4o-mini",       # örnek model; hesabına göre değiştir
+            messages=[{"role":"user","content": message}],
+            max_tokens=500,
+            temperature=0.6,
+        )
+        text = resp["choices"][0]["message"]["content"]
+        return {"reply": text}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+fastapi
+uvicorn[standard]
+openai
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Benim AI</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial; padding:16px; }
+    #chat { max-width:800px; margin:0 auto 12px; }
+    .msg { margin:8px 0; padding:8px 12px; border-radius:8px; }
+    .user { background:#e6f4ff; text-align:right; }
+    .bot { background:#f1f1f1; text-align:left; }
+    #controls { display:flex; gap:8px; max-width:800px; margin:0 auto; }
+    input { flex:1; padding:10px; border-radius:8px; border:1px solid #ddd; }
+    button { padding:10px 12px; border-radius:8px; }
+  </style>
+</head>
+<body>
+  <h2>Benim AI (basit)</h2>
+  <div id="chat"></div>
+  <div id="controls">
+    <input id="inp" placeholder="Mesaj yaz..." />
+    <button id="send">Gönder</button>
+  </div>
+
+<script>
+const chat = document.getElementById('chat');
+const inp = document.getElementById('inp');
+const send = document.getElementById('send');
+
+function addMessage(text, who){
+  const d = document.createElement('div');
+  d.className = 'msg ' + (who==='user'?'user':'bot');
+  d.textContent = (who==='user' ? 'Sen: ' : 'AI: ') + text;
+  chat.appendChild(d);
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+send.onclick = async ()=>{
+  const text = inp.value.trim();
+  if(!text) return;
+  addMessage(text, 'user');
+  inp.value = '';
+  try{
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: text})
+    });
+    const data = await res.json();
+    if(data.reply) addMessage(data.reply, 'bot');
+    else addMessage('Cevap alınamadı: ' + (data.detail||JSON.stringify(data)), 'bot');
+  } catch(err){
+    addMessage('Hata: ' + err.message, 'bot');
+  }
+};
+</script>
+</body>
+</html>
